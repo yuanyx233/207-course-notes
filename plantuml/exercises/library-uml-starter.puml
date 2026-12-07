@@ -3,22 +3,48 @@ skinparam dpi 150
 skinparam classAttributeIconSize 0
 hide empty members
 
-' Your task (Chapter 8, Question 1): draw the UML class diagram for the library
-' specification — items, books, DVDs, reference-only items, members, librarians,
-' and holds.
+' Chapter 8, Question 1: UML class diagram for the library specification.
 '
-' Define each type as a box, then connect them with the right arrows. One box
-' (Item) is filled in as an example — decide on the rest yourself. There is more
-' than one defensible answer.
+' --- Noun-verb analysis (Q1.1 and Q1.2) -------------------------------------
+' Candidate classes (nouns kept): Library/Catalogue, Item, Book, DVD,
+'   ReferenceItem, Member, Librarian, Hold, Loan.
+' Nouns rejected:
+'   - "title", "catalogue number", "member number", "late fee" -> attribute
+'     values, not classes (no behaviour of their own).
+'   - "three weeks" / "one week" -> the value of a loan-period attribute.
+'   - "login" -> a responsibility, not a thing.
+' Responsibilities (verbs) and their owner:
+'   - borrow an item            -> Borrowable (realized by Book, Dvd)
+'   - be borrowed for N days    -> Borrowable.getLoanPeriodDays()
+'   - log in with member number -> Member
+'   - place a hold on an item   -> Member (creates a Hold)
+'   - add an item to catalogue  -> Librarian, acting on Catalogue
+'   - waive a late fee          -> Librarian, acting on Member
 '
-' PlantUML cheat-sheet:
-'   interface Name { + method() : Type }
-'   abstract class Name { # field : Type }
-'   class Name { - field : Type }
-'   Parent    <|-- Child    ' generalization: Child extends Parent
-'   Interface <|.. Class    ' realization:    Class implements Interface
-' (Putting the parent/interface on the LEFT of the arrow keeps it on top, which
-'  is the convention used in these notes.)
+' --- Inheritance vs. interface (Q1.3) ---------------------------------------
+' Book and Dvd differ ONLY in their loan period, so a field would do; they are
+' kept as classes here because the specification treats them as different kinds
+' of thing and they are the natural place for future book/DVD-only behaviour.
+' "Reference-only items cannot be borrowed at all" is a difference in the
+' OPERATIONS an item supports, not just in a value -> that is an interface.
+' Borrowable is realized by Book and Dvd; ReferenceItem simply does not realize
+' it, so "borrow a reference item" cannot even be written.
+' Member and Librarian are both people the library knows by name, so they share
+' an abstract Person supertype; their responsibilities do not overlap, so
+' nothing else is pulled up.
+'
+' --- Q2: who knows whether an item is on loan? ------------------------------
+' Candidate A: the item itself (a currentLoan field on Borrowable).
+'   + answering "is this on loan?" is a single field read, and the object that
+'     is asked is the object that knows.
+'   - the truth is spread over every item, loan history is awkward to keep, and
+'     two copies of the state (item + Loan) can drift apart.
+' Candidate B: a Loan registry owned by the Library.
+'   + one source of truth, and past loans/statistics come for free.
+'   - every check is a search through the loans, and an Item on its own cannot
+'     answer a question about itself.
+' This diagram takes B (Loan objects are the record); isOnLoan() on Borrowable
+' is the query the rest of the system calls, answered by consulting the loans.
 
 abstract class Item {
   - title : String
@@ -27,19 +53,78 @@ abstract class Item {
   + getCatalogueNumber() : String
 }
 
-' TODO: add boxes for Book and DVD. What differs between them — a whole class,
-'       or just the value of a loan-period field?
+interface Borrowable {
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+}
 
-' TODO: reference-only items cannot be borrowed at all. Decide how to say that
-'       in the diagram: a subclass, or an interface (e.g. "Borrowable") that
-'       only some items realize?
+class Book {
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+}
 
-' TODO: add Member and Librarian. What do they have in common? Add the common
-'       supertype if you think one is warranted.
+class Dvd {
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+}
 
-' TODO: add whatever represents a hold, and connect it to the classes that need
-'       to know about it.
+class ReferenceItem {
+}
 
-' TODO: add the arrows between all of your types.
+abstract class Person {
+  - name : String
+  + getName() : String
+}
+
+class Member {
+  - memberNumber : String
+  - lateFee : double
+  + logIn(memberNumber : String) : boolean
+  + placeHold(item : Borrowable) : Hold
+  + getLateFee() : double
+}
+
+class Librarian {
+  - employeeNumber : String
+  + addItem(item : Item) : void
+  + waiveLateFee(member : Member) : void
+}
+
+class Hold {
+  - placedOn : LocalDate
+  + getMember() : Member
+  + getItem() : Borrowable
+}
+
+class Loan {
+  - dueDate : LocalDate
+  + getBorrower() : Member
+  + getItem() : Borrowable
+}
+
+class Catalogue {
+  + addItem(item : Item) : void
+  + findByCatalogueNumber(number : String) : Item
+  + isOnLoan(item : Borrowable) : boolean
+}
+
+' Generalization: the three kinds of item, and the two kinds of person.
+Item <|-- Book
+Item <|-- Dvd
+Item <|-- ReferenceItem
+Person <|-- Member
+Person <|-- Librarian
+
+' Realization: only Book and Dvd can be borrowed; ReferenceItem cannot.
+Borrowable <|.. Book
+Borrowable <|.. Dvd
+
+' Associations.
+Catalogue "1" o-- "*" Item
+Member "1" -- "*" Hold
+Hold "*" -- "1" Borrowable
+Member "1" -- "*" Loan
+Loan "*" -- "1" Borrowable
+Catalogue "1" o-- "*" Loan
 
 @enduml

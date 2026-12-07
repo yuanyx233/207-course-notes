@@ -3,45 +3,45 @@ import java.util.Locale;
 /**
  * Exercise (Chapter 13: Refactoring Techniques) — cleaning up a long method.
  *
- * <p>This exercise works differently from most of the others: <strong>the code
- * below is already correct and {@code OrderSummaryTest} already passes.</strong>
- * Your job is not to make a red test go green — it is to improve the
- * <em>structure</em> of {@link #summarize(String, String[], double[])} without
- * changing what it does. When you are finished, every test in
- * {@code OrderSummaryTest} must <strong>still pass</strong>. That is the whole
- * point of refactoring: behaviour is preserved, design improves.
+ * <p>The behaviour of {@link #summarize(String, String[], double[])} is exactly
+ * what it was before: {@code OrderSummaryTest} passed before this refactoring
+ * and still passes after it. What changed is the structure.
  *
- * <p>Refactorings to apply (see the {@code // TODO} markers in the body):
+ * <p>Refactorings applied:
  *
  * <ul>
- *   <li><em>Extract Method</em> (13.2) — the report-building block at the end is
- *       a separate job and belongs in its own method; so is the per-item line
- *       formatting.
- *   <li><em>Split Loop</em> (13.5) — one loop currently does two unrelated jobs
- *       (totalling prices and counting premium items). Split it into two loops,
- *       each doing one thing, then consider extracting each into its own method.
- *   <li><em>Slide Statements</em> (13.6) — several accumulator variables are
- *       declared far above the code that uses them. Slide each declaration down
- *       next to its first use so related code sits together.
- *   <li><em>Replace magic numbers with named constants</em> — {@code 0.13},
- *       {@code 200.0}, {@code 0.10} and {@code 100.0} appear as bare literals.
- *       Give each one a {@code private static final} constant with a name that
- *       explains it.
+ *   <li><em>Extract Method</em> (13.2) — report building, per-item line
+ *       formatting, subtotalling, premium counting and the discount rule each
+ *       live in their own named method.
+ *   <li><em>Split Loop</em> (13.5) — the one loop that both totalled prices and
+ *       counted premium items is now two loops, each doing one job.
+ *   <li><em>Slide Statements</em> (13.6) — each value is now computed next to
+ *       where it is used, rather than being declared far above.
+ *   <li><em>Introduce Parameter Object</em> — the four money values travel
+ *       together as an {@link OrderTotals}, so the report method takes one
+ *       argument for them instead of four.
+ *   <li>The magic numbers 0.13, 200.0, 0.10 and 100.0 are now named constants.
  * </ul>
- *
- * <p>You do not have to do this by hand: IntelliJ's automated Extract Method
- * (Ctrl+Alt+M on Windows/Linux, ⌥⌘M on macOS) will do most of the work — select
- * the statements, invoke it, and name the new method. "Introduce Constant"
- * (Ctrl+Alt+C / ⌥⌘C) handles the magic numbers.
- *
- * <p>Work in small steps and <strong>re-run the tests after every step</strong>.
- * If a step turns the tests red, undo it and try a smaller one. Edit only this
- * file — {@code OrderSummaryTest} is off limits.
  *
  * <p>Relevant reading: 13.2 Extract Method, 13.5 Split Loop, 13.6 Slide
  * Statements.
  */
 public class OrderSummary {
+
+  /** The tax rate charged on the discounted amount. */
+  private static final double TAX_RATE = 0.13;
+
+  /** A subtotal strictly greater than this amount earns a discount. */
+  private static final double DISCOUNT_THRESHOLD = 200.0;
+
+  /** The fraction of the subtotal taken off when the discount applies. */
+  private static final double DISCOUNT_RATE = 0.10;
+
+  /** An item costing at least this much counts as a "premium" item. */
+  private static final double PREMIUM_ITEM_THRESHOLD = 100.0;
+
+  /** The line that separates the report's heading from its body. */
+  private static final String SEPARATOR = "----------------------";
 
   /**
    * Builds a human-readable, multi-line summary of an order.
@@ -56,45 +56,119 @@ public class OrderSummary {
    * @return the formatted summary, with lines separated by {@code \n}
    */
   public static String summarize(String customer, String[] itemNames, double[] itemPrices) {
-    // TODO (Slide Statements, 13.6): these three declarations are a long way from
-    //      the code that first uses them. Slide each one down to its first use.
-    double subtotal = 0.0;
-    int premiumCount = 0;
-    double discount = 0.0;
+    OrderTotals totals = totalsFor(itemPrices);
+    return buildReport(customer, itemNames, itemPrices, totals);
+  }
 
-    // TODO (Split Loop, 13.5): this single loop does two unrelated jobs —
-    //      accumulating the subtotal and counting premium items. Split it into
-    //      two loops, then consider Extract Method (13.2) on each one.
-    for (int i = 0; i < itemPrices.length; i++) {
-      subtotal += itemPrices[i];
-      if (itemPrices[i] >= 100.0) {
+  /**
+   * Returns the money values and the premium-item count for the given prices.
+   *
+   * @param itemPrices the price of each item in the order
+   * @return the totals for the order
+   */
+  private static OrderTotals totalsFor(double[] itemPrices) {
+    double subtotal = subtotalOf(itemPrices);
+    double discount = discountFor(subtotal);
+    double taxable = subtotal - discount;
+    double tax = taxable * TAX_RATE;
+    return new OrderTotals(subtotal, discount, tax, taxable + tax, countPremiumItems(itemPrices));
+  }
+
+  /**
+   * Returns the sum of the given prices.
+   *
+   * @param itemPrices the price of each item in the order
+   * @return the subtotal before any discount or tax
+   */
+  private static double subtotalOf(double[] itemPrices) {
+    double subtotal = 0.0;
+    for (double price : itemPrices) {
+      subtotal += price;
+    }
+    return subtotal;
+  }
+
+  /**
+   * Returns how many of the given prices are premium prices.
+   *
+   * @param itemPrices the price of each item in the order
+   * @return the number of items costing at least {@link #PREMIUM_ITEM_THRESHOLD}
+   */
+  private static int countPremiumItems(double[] itemPrices) {
+    int premiumCount = 0;
+    for (double price : itemPrices) {
+      if (price >= PREMIUM_ITEM_THRESHOLD) {
         premiumCount++;
       }
     }
+    return premiumCount;
+  }
 
-    // TODO: replace the magic numbers below with named constants.
-    if (subtotal > 200.0) {
-      discount = subtotal * 0.10;
+  /**
+   * Returns the discount earned by the given subtotal.
+   *
+   * @param subtotal the order's subtotal
+   * @return the amount to take off, or 0.0 if the subtotal does not earn one
+   */
+  private static double discountFor(double subtotal) {
+    if (subtotal > DISCOUNT_THRESHOLD) {
+      return subtotal * DISCOUNT_RATE;
     }
-    double taxable = subtotal - discount;
-    double tax = taxable * 0.13;
-    double total = taxable + tax;
+    return 0.0;
+  }
 
-    // TODO (Extract Method, 13.2): everything from here down is one job —
-    //      formatting the report. Pull it out into its own well-named method
-    //      (and the per-item line into a second one).
+  /**
+   * Formats the order as the report returned to the caller.
+   *
+   * @param customer the customer's name
+   * @param itemNames the name of each item, in order
+   * @param itemPrices the price of each item, in the same order as {@code itemNames}
+   * @param totals the money values and premium-item count for the order
+   * @return the formatted report
+   */
+  private static String buildReport(
+      String customer, String[] itemNames, double[] itemPrices, OrderTotals totals) {
     StringBuilder report = new StringBuilder();
     report.append("Order summary for ").append(customer).append("\n");
-    report.append("----------------------\n");
+    report.append(SEPARATOR).append("\n");
     for (int i = 0; i < itemNames.length; i++) {
-      report.append(String.format(Locale.US, "%s: $%.2f\n", itemNames[i], itemPrices[i]));
+      report.append(itemLine(itemNames[i], itemPrices[i]));
     }
     report.append(String.format(Locale.US, "Items: %d\n", itemNames.length));
-    report.append(String.format(Locale.US, "Premium items: %d\n", premiumCount));
-    report.append(String.format(Locale.US, "Subtotal: $%.2f\n", subtotal));
-    report.append(String.format(Locale.US, "Discount: $%.2f\n", discount));
-    report.append(String.format(Locale.US, "Tax: $%.2f\n", tax));
-    report.append(String.format(Locale.US, "Total: $%.2f", total));
+    report.append(String.format(Locale.US, "Premium items: %d\n", totals.premiumCount));
+    report.append(String.format(Locale.US, "Subtotal: $%.2f\n", totals.subtotal));
+    report.append(String.format(Locale.US, "Discount: $%.2f\n", totals.discount));
+    report.append(String.format(Locale.US, "Tax: $%.2f\n", totals.tax));
+    report.append(String.format(Locale.US, "Total: $%.2f", totals.total));
     return report.toString();
+  }
+
+  /**
+   * Formats one item's line of the report.
+   *
+   * @param name the item's name
+   * @param price the item's price
+   * @return the line, ending in a newline
+   */
+  private static String itemLine(String name, double price) {
+    return String.format(Locale.US, "%s: $%.2f\n", name, price);
+  }
+
+  /** The money values of one order, plus how many of its items are premium items. */
+  private static class OrderTotals {
+
+    private final double subtotal;
+    private final double discount;
+    private final double tax;
+    private final double total;
+    private final int premiumCount;
+
+    OrderTotals(double subtotal, double discount, double tax, double total, int premiumCount) {
+      this.subtotal = subtotal;
+      this.discount = discount;
+      this.tax = tax;
+      this.total = total;
+      this.premiumCount = premiumCount;
+    }
   }
 }

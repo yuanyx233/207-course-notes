@@ -1,9 +1,13 @@
+import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 /**
@@ -32,13 +36,24 @@ public class RegistrationForm {
    * @return the form's root panel
    */
   public static JPanel buildForm() {
-    JPanel panel = new JPanel(new FlowLayout());
-    panel.add(new JLabel("First name:"));
-    panel.add(new JTextField(12));
-    panel.add(new JLabel("Last name:"));
-    panel.add(new JTextField(12));
-    panel.add(new JButton("Submit"));
-    panel.add(new JButton("Cancel"));
+    // The two labelled fields sit in a 2-by-2 grid, so the text fields line up
+    // no matter how wide each label is.
+    JPanel fields = new JPanel(new GridLayout(2, 2, 5, 5));
+    fields.add(new JLabel("First name:", SwingConstants.RIGHT));
+    fields.add(new JTextField(12));
+    fields.add(new JLabel("Last name:", SwingConstants.RIGHT));
+    fields.add(new JTextField(12));
+
+    // The buttons sit in their own row, centred by the FlowLayout.
+    JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER));
+    buttons.add(new JButton("Submit"));
+    buttons.add(new JButton("Cancel"));
+
+    // A BorderLayout stacks the two inner panels vertically.
+    JPanel panel = new JPanel(new BorderLayout(0, 5));
+    panel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+    panel.add(fields, BorderLayout.CENTER);
+    panel.add(buttons, BorderLayout.SOUTH);
     return panel;
   }
 
